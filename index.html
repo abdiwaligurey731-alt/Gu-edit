@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="so">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GU-EDIT PREMIERE ULTIMATE</title>
+    <style>
+        :root { --primary: #00f2fe; --secondary: #4facfe; --bg: #0b0b0b; --card: #181818; }
+        body { background: var(--bg); color: #fff; font-family: 'Segoe UI', sans-serif; margin: 0; user-select: none; }
+        .container { max-width: 500px; margin: auto; padding: 20px; }
+        
+        /* Navigation Panels */
+        .panel { display: none; flex-direction: column; gap: 15px; animation: slideIn 0.4s ease; }
+        .active { display: flex; }
+        
+        /* UI Elements */
+        .card { background: var(--card); padding: 20px; border-radius: 15px; border: 1px solid #222; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        input, select, textarea { padding: 14px; border-radius: 10px; border: 1px solid #333; background: #0a0a0a; color: #fff; width: 100%; box-sizing: border-box; }
+        button { padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn-main { background: linear-gradient(45deg, var(--primary), var(--secondary)); color: #000; }
+        .btn-tab { background: #222; color: #fff; flex: 1; font-size: 12px; }
+        .btn-active { border: 2px solid var(--primary); }
+
+        canvas { width: 100%; border-radius: 12px; background: #000; border: 1px solid #333; }
+        .notif-item { background: #000; padding: 12px; border-radius: 10px; border-left: 4px solid var(--primary); margin-bottom: 10px; }
+
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 style="text-align:center; color:var(--primary); letter-spacing: 2px;">GU-EDIT PRO</h2>
+
+    <div id="regPanel" class="panel active">
+        <div class="card">
+            <h3 style="margin-top:0;">Diiwaangelinta</h3>
+            <input type="text" id="regName" placeholder="Magacaaga">
+            <input type="number" id="regPhone" placeholder="Numberkaaga (9 god)">
+            <button class="btn-main" style="margin-top:10px;" onclick="register()">GEL BARAAMIJKA</button>
+            <p onclick="showPanel('adminLoginPanel')" style="text-align:center; font-size:12px; color:#555; cursor:pointer; margin-top:15px;">LOGIN ADMIN ACCESS</p>
+        </div>
+    </div>
+
+    <div id="editorPanel" class="panel">
+        <div class="card">
+            <input type="file" id="upload" accept="video/*">
+            <canvas id="canvas"></canvas>
+            <video id="video" style="display:none;" crossorigin="anonymous"></video>
+            
+            <label style="font-size:12px; color:var(--primary);">SELECT COLOR GRADE:</label>
+            <select id="colorMode" onchange="updateFilters()">
+                <option value="none">Normal (Asal)</option>
+                <option value="cinematic">Cinematic (HollyWood)</option>
+                <option value="vivid">Vivid Colors (Dhalaal)</option>
+                <option value="gold">Golden Hour (Dahabi)</option>
+                <option value="cold">Ice Blue (Qabow)</option>
+                <option value="vintage">Old Vintage (Hore)</option>
+            </select>
+
+            <label style="font-size:12px; color:var(--primary);">SHARPENING LEVEL:</label>
+            <input type="range" id="sharpRange" min="0" max="100" value="0" oninput="updateFilters()">
+
+            <button class="btn-main" onclick="handleGen()">📥 GENERATE & DOWNLOAD</button>
+            <button style="background:#333; color:red;" onclick="showPanel('complaintPanel')">⚠️ DIR CABASHO</button>
+        </div>
+    </div>
+
+    <div id="complaintPanel" class="panel">
+        <div class="card">
+            <h3>Gudbi Cabasho</h3>
+            <textarea id="compMsg" rows="4" placeholder="Maxaa kaa khaldan macmiil?"></textarea>
+            <button class="btn-main" onclick="submitRequest('Complaint')">DIR FARIINTA</button>
+            <button class="btn-tab" onclick="showPanel('editorPanel')">DIB U LAABO</button>
+        </div>
+    </div>
+
+    <div id="adminLoginPanel" class="panel">
+        <div class="card">
+            <h3>Admin Login</h3>
+            <input type="text" id="adminName" placeholder="Admin Name">
+            <input type="password" id="adminPass" placeholder="Password">
+            <button class="btn-main" onclick="adminAuth()">LOG IN</button>
+        </div>
+    </div>
+
+    <div id="adminDashboard" class="panel">
+        <div style="display:flex; gap:5px;">
+            <button class="btn-tab" id="tabNotif" onclick="loadAdminTab('notifs')">NOTIFICATIONS</button>
+            <button class="btn-tab" id="tabUsers" onclick="loadAdminTab('users')">USERS DATABASE</button>
+            <button class="btn-tab" onclick="isAdmin=true; showPanel('editorPanel')">EDITOR</button>
+        </div>
+        <div id="adminContent" class="card" style="margin-top:10px; min-height:300px;">
+            </div>
+        <button class="btn-main" style="background:red; color:#fff;" onclick="location.reload()">LOGOUT</button>
+    </div>
+
+    <div id="payPanel" class="panel">
+        <div class="card">
+            <h3>DOORO QORSHAHAAGA</h3>
+            <select id="planType">
+                <option value="Bille">Qorshe Bille ah ($2)</option>
+                <option value="Sanadle">Qorshe Sanadle ah ($12)</option>
+            </select>
+            <p style="font-size:14px;">Ku shub: <b>+252907219289</b></p>
+            <button class="btn-main" onclick="submitRequest('Payment')">HADDA AYAAN SHUBAY</button>
+            <button class="btn-tab" onclick="showPanel('editorPanel')">KA NOQO</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let isAdmin = false, recorder, chunks = [], currentFilter = 'none', sharpenVal = 0;
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    function showPanel(id) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    // --- USER FLOW ---
+    function register() {
+        const name = document.getElementById('regName').value;
+        const phone = document.getElementById('regPhone').value;
+        if (name.length < 3 || phone.length < 9) return alert("Fadlan buuxi xogta!");
+        localStorage.setItem('user_session', JSON.stringify({name, phone, status: 'locked'}));
+        showPanel('editorPanel');
+    }
+
+    function updateFilters() {
+        currentFilter = document.getElementById('colorMode').value;
+        sharpenVal = document.getElementById('sharpRange').value;
+    }
+
+    function handleGen() {
+        if(isAdmin) return startRecording();
+        const user = JSON.parse(localStorage.getItem('user_session'));
+        if(user.status === 'approved') startRecording();
+        else showPanel('payPanel');
+    }
+
+    function submitRequest(type) {
+        const user = JSON.parse(localStorage.getItem('user_session'));
+        const plan = document.getElementById('planType')?.value || 'N/A';
+        const msg = type === 'Complaint' ? document.getElementById('compMsg').value : `Payment Request: ${plan}`;
+        
+        let requests = JSON.parse(localStorage.getItem('app_requests') || '[]');
+        requests.push({ ...user, type, plan, msg, id: Date.now() });
+        localStorage.setItem('app_requests', JSON.stringify(requests));
+        
+        alert("Waa la diray! Adminka ayaa kuu oggolaan doona.");
+        showPanel('editorPanel');
+    }
+
+    // --- ADMIN FLOW ---
+    function adminAuth() {
+        const name = document.getElementById('adminName').value;
+        const pass = document.getElementById('adminPass').value;
+        if(name === "gurey" && pass === "gurey@12") {
+            showPanel('adminDashboard');
+            loadAdminTab('notifs');
+        } else alert("Xogta Adminka waa khalad!");
+    }
+
+    function loadAdminTab(tab) {
+        const container = document.getElementById('adminContent');
+        container.innerHTML = "";
+        document.querySelectorAll('.btn-tab').forEach(b => b.classList.remove('btn-active'));
+        
+        if(tab === 'notifs') {
+            document.getElementById('tabNotif').classList.add('btn-active');
+            let reqs = JSON.parse(localStorage.getItem('app_requests') || '[]');
+            if(!reqs.length) container.innerHTML = "Ma jiraan fariimo cusub.";
+            reqs.forEach(r => {
+                let item = `<div class="notif-item">
+                    <b>${r.type}</b>: ${r.name} (${r.phone})<br>
+                    <small>${r.msg}</small><br>
+                    <button class="btn-main" style="padding:5px; margin-top:5px;" onclick="approveUser('${r.phone}', ${r.id})">Allow</button>
+                    <button style="background:red; color:#fff; padding:5px;" onclick="deleteReq(${r.id})">Decline</button>
+                </div>`;
+                container.innerHTML += item;
+                if(r.type === 'Payment') speak(`Macmiil lambarkiisu yahay ${r.phone} ayaa soo diray lacag ${r.plan} ah, ma haysaa?`);
+            });
+        } else if(tab === 'users') {
+            document.getElementById('tabUsers').classList.add('btn-active');
+            container.innerHTML = "Liiska Users-ka (Database):<br><br>";
+            let user = JSON.parse(localStorage.getItem('user_session'));
+            if(user) container.innerHTML += `${user.name} - ${user.phone} [${user.status}]`;
+        }
+    }
+
+    function approveUser(phone, id) {
+        let user = JSON.parse(localStorage.getItem('user_session'));
+        if(user.phone === phone) user.status = 'approved';
+        localStorage.setItem('user_session', JSON.stringify(user));
+        deleteReq(id);
+        alert("Macmiilka waa la fasaxay!");
+    }
+
+    function deleteReq(id) {
+        let reqs = JSON.parse(localStorage.getItem('app_requests'));
+        localStorage.setItem('app_requests', JSON.stringify(reqs.filter(x => x.id !== id)));
+        loadAdminTab('notifs');
+    }
+
+    function speak(text) {
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'en-US';
+        window.speechSynthesis.speak(msg);
+    }
+
+    // --- VIDEO ENGINE ---
+    document.getElementById('upload').onchange = (e) => {
+        video.src = URL.createObjectURL(e.target.files[0]);
+        video.onloadeddata = () => {
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            video.play(); render();
+        };
+    };
+
+    function render() {
+        if (video.paused || video.ended) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // 1. Apply Sharpen (Simulated via Contrast/Brightness)
+        let s = sharpenVal / 100;
+        ctx.filter = `contrast(${1 + s}) brightness(${1 + (s/10)})`;
+        
+        // 2. Apply Selected Color Mode
+        if(currentFilter === 'cinematic') ctx.filter += " saturate(1.4) sepia(0.1) contrast(1.2) hue-rotate(-5deg)";
+        if(currentFilter === 'vivid') ctx.filter += " saturate(2.5) contrast(1.1)";
+        if(currentFilter === 'gold') ctx.filter += " sepia(0.4) saturate(1.5) brightness(1.1)";
+        if(currentFilter === 'cold') ctx.filter += " hue-rotate(180deg) saturate(1.2) brightness(1.1)";
+        if(currentFilter === 'vintage') ctx.filter += " grayscale(0.5) sepia(0.5) contrast(0.8)";
+        
+        ctx.drawImage(video, 0, 0);
+
+        // 3. Shucaaca (AE Glow - ONLY IF ENHANCED)
+        if(currentFilter !== 'none') {
+            ctx.globalCompositeOperation = "screen";
+            ctx.filter = "blur(10px) brightness(0.4)";
+            ctx.globalAlpha = 0.2;
+            ctx.drawImage(video, 0, 0);
+            ctx.globalCompositeOperation = "source-over";
+            ctx.globalAlpha = 1.0;
+        }
+        
+        requestAnimationFrame(render);
+    }
+
+    function startRecording() {
+        chunks = [];
+        const stream = canvas.captureStream(30);
+        recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+        recorder.ondataavailable = e => chunks.push(e.data);
+        recorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'video/mp4' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'GU_EDITED_FINAL.mp4';
+            a.click();
+        };
+        video.currentTime = 0; video.play(); recorder.start();
+        alert("Processing... Fadlan sug ilaa uu ka dhameysanayo.");
+        video.onended = () => recorder.stop();
+    }
+
+    window.onblur = () => video.pause();
+</script>
+</body>
+</html>
